@@ -9,6 +9,7 @@ body {
   font-weight: bold;
   -webkit-user-select: none;
   background: #424242;
+  color: #f0f0f0;
   border: none;
 
   -webkit-font-smoothing: antialiased;
@@ -26,6 +27,21 @@ a {
 
 .section {
   margin: 0 0 20px;
+}
+.boot-status {
+  padding: 8px;
+  margin: 0 0 10px;
+  line-height: 14px;
+  color: #f0f0f0;
+  background: rgba(0,0,0,0.35);
+  box-shadow: 0 0 0 1px rgba(0,0,0,0.6) inset;
+}
+.boot-status:empty {
+  display: none;
+}
+.boot-error {
+  color: #fff;
+  background: rgba(160,0,0,0.55);
 }
 .section-header {
   display: block;
@@ -163,6 +179,13 @@ a {
 }
 .file-name:active {
   background: rgba(255,255,255,0.05);
+}
+
+.empty-scripts {
+  padding: 8px;
+  line-height: 14px;
+  font-weight: normal;
+  background: rgba(255,255,255,0.08);
 }
 
 .folder-group label {

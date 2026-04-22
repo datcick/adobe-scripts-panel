@@ -11,6 +11,14 @@ var refURLs = {
 
 var refURL = refURLs[appName];
 
+function setBootStatus(message, isError) {
+  var status = document.getElementById('boot-status');
+  if(status){
+    status.className = isError ? 'boot-status boot-error' : 'boot-status';
+    status.innerHTML = message || '';
+  }
+}
+
 // Reloads extension panel
 var menuXML = '<Menu> \
   <MenuItem Id="reloadPanel" Label="Reload Panel" Enabled="true" Checked="false"/> \
@@ -68,12 +76,20 @@ $('#load-script').on('click', function(e){
   }
 });
 // Loads / executes a jsx file
-function loadJSXFile(pPath) {
+function loadJSXFile(pPath, callback) {
   var scriptPath = csInterface.getSystemPath(SystemPath.EXTENSION) + pPath;
   try {
-    csInterface.evalScript('$._ext.evalFile("' + scriptPath + '")');
+    csInterface.evalScript('$._ext.evalFile(' + $.stringify(scriptPath) + ')', function(result){
+      if(result == EvalScript_ErrMessage){
+        setBootStatus('Could not load JSX helper:<br>' + scriptPath, true);
+        return;
+      }
+      if(callback){
+        callback(result);
+      }
+    });
   }catch(e){
-    alert('error '+e);
+    setBootStatus('Could not request JSX helper:<br>' + e, true);
   }
 }
 
@@ -92,27 +108,43 @@ function selectScriptFolderPath(){
 function setScriptFolderPath(folderPath){
   csInterface.evalScript("$.setFolderPath("+$.stringify(folderPath)+")");
 }
+function listScriptFolderPath(){
+  csInterface.evalScript("$.listFolderScripts()");
+}
 
 $('#set-folder').on('click', selectScriptFolderPath);
 
 function init() {
+  setBootStatus('Loading Scripts Panel...');
   csInterface.addEventListener("List Folder Scripts", function(e) {
-    var dataType = typeof(e.data);
+    var data = parseCEPData(e.data);
+    var dataType = typeof(data);
     var str = '';
-    if(dataType == "object"){
-      if(e.data.type == 'listFolderScripts'){
-        addScripts(e.data);
-        str = JSON.stringify(e.data);
-      }else if(e.data.type == 'selectFolderPath'){
-        if(e.data.folderPath){
-          storeFolderPath(e.data.folderPath);
+    if(data && dataType == "object"){
+      if(data.type == 'listFolderScripts'){
+        addScripts(data);
+        str = JSON.stringify(data);
+      }else if(data.type == 'selectFolderPath'){
+        if(data.folderPath){
+          storeFolderPath(data.folderPath);
         }
       }
     }else {
-      str = e.data;
+      str = data;
     }
     appendMessage(str)
   });
+
+  function parseCEPData(data){
+    if(typeof(data) == "string"){
+      try {
+        return JSON.parse(data);
+      }catch(e){
+        return data;
+      }
+    }
+    return data;
+  }
 
   var folderCount = 0;
   var spacer = '&nbsp;&nbsp;&nbsp;&nbsp;'
@@ -123,18 +155,24 @@ function init() {
       storeFolderPath(data.folderPath);
     }
 
-    if(data.folderObjects) {
+    if(data.folderObjects && _.size(data.folderObjects) > 0) {
       var foHTML = addFolderScripts(data.folderObjects);
       $("#linked-scripts2").html('<ul>' + foHTML + '</ul>');
+      setBootStatus('');
+    }else {
+      $("#linked-scripts2").html('<div class="empty-scripts">No .js or .jsx scripts found. Click Set to choose a scripts folder.</div>');
+      setBootStatus('');
     }
 
+    $('.linked-scripts').off('click', '.file-name');
     $('.linked-scripts').on('click', '.file-name', function(e){
       var fname = $(this).attr('data-fileName');
       var parents = $(this).parents('.folder-group');
       var fPath = '';
       if(parents.length > 1){
-        var p = _.map(parents, parent => {
-          return parent.dataset.folderName || $(parent).attr('data-folderName');
+        var p = _.map(parents, function(parent) {
+          var folderName = parent.dataset ? parent.dataset.folderName : null;
+          return folderName || $(parent).attr('data-folderName');
         });
         p.reverse().shift();
         fPath = p.join('/') + '/';
@@ -189,9 +227,7 @@ function init() {
   }
 
   themeManager.init();
-  loadJSXFile("/jsx/listFolderScripts.jsx");
-
-  getLocalSettings();
+  loadJSXFile("/jsx/listFolderScripts.jsx", getLocalSettings);
 }
 
 jQuery.extend({
@@ -250,7 +286,6 @@ function storeFolderPath(folderPath){
   );
 }
 function getLocalSettings () {
-  csInterface.evalScript("$.setAppName("+$.stringify(appName)+")");
   var toggled = localStorage.getItem("com.majman.scriptsPanel.toggled");
   if (toggled) {
     var toggledSettings = JSON.parse(toggled);
@@ -259,9 +294,13 @@ function getLocalSettings () {
     });
   }
   var folderPath = localStorage.getItem("com.majman.scriptsPanel.folderPath");
-  if(folderPath){
-    setScriptFolderPath(folderPath);
-  }
+  csInterface.evalScript("$.setAppName("+$.stringify(appName)+")", function(){
+    if(folderPath){
+      setScriptFolderPath(folderPath);
+    }else {
+      listScriptFolderPath();
+    }
+  });
 }
 
 $('.toggle-input').on('change', storeLocalSettings);

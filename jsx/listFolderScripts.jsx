@@ -13,6 +13,94 @@ var appStrings = {
   'AEFT' : 'aftereffects'
 }
 
+function isBlank(str) {
+  return str == null || str == '';
+}
+
+function getAppFolder() {
+  try {
+    if (app.path instanceof File) {
+      return app.path.parent;
+    }
+    return Folder(app.path);
+  } catch (e) {
+    return null;
+  }
+}
+
+function getConfiguredScriptsFolder() {
+  if (!isBlank(SCRIPTS_FOLDER_PATH)) {
+    var selectedFolder = Folder(SCRIPTS_FOLDER_PATH);
+    if (selectedFolder.exists) {
+      return selectedFolder;
+    }
+  }
+  return null;
+}
+
+function findFolderNamed(rootFolder, folderName, depth) {
+  if (!rootFolder || !rootFolder.exists || depth < 0) {
+    return null;
+  }
+
+  if (decodeURI(rootFolder.name).toLowerCase() == folderName.toLowerCase()) {
+    return rootFolder;
+  }
+
+  var folders = rootFolder.getFiles(function(f) {
+    return f instanceof Folder;
+  });
+
+  for (var i = 0; i < folders.length; i++) {
+    if (decodeURI(folders[i].name).toLowerCase() == folderName.toLowerCase()) {
+      return folders[i];
+    }
+  }
+
+  for (var j = 0; j < folders.length; j++) {
+    var foundFolder = findFolderNamed(folders[j], folderName, depth - 1);
+    if (foundFolder) {
+      return foundFolder;
+    }
+  }
+
+  return null;
+}
+
+function getDefaultScriptsFolder() {
+  var appFolder = getAppFolder();
+  if (!appFolder || !appFolder.exists) {
+    return null;
+  }
+
+  var candidates = [
+    Folder(appFolder.fsName + '/Scripts'),
+    Folder(appFolder.fsName + '/Presets/Scripts')
+  ];
+
+  if (appFolder.parent) {
+    candidates.push(Folder(appFolder.parent.fsName + '/Scripts'));
+    candidates.push(Folder(appFolder.parent.fsName + '/Presets/Scripts'));
+  }
+
+  for (var i = 0; i < candidates.length; i++) {
+    if (candidates[i].exists) {
+      return candidates[i];
+    }
+  }
+
+  var presetsFolder = Folder(appFolder.fsName + '/Presets');
+  if (!presetsFolder.exists && appFolder.parent) {
+    presetsFolder = Folder(appFolder.parent.fsName + '/Presets');
+  }
+
+  return findFolderNamed(presetsFolder, 'Scripts', 3);
+}
+
+function getScriptsFolder() {
+  return getConfiguredScriptsFolder() || getDefaultScriptsFolder();
+}
+
 // load xLib
 try {
   var xLib = new ExternalObject("lib:\PlugPlugExternalObject");
@@ -38,14 +126,14 @@ $.listFolderScripts = function() {
 
 function listFolderScripts(){
   var ob = {type: 'listFolderScripts'};
-  var str = '';
-  if(SCRIPTS_FOLDER_PATH != null){
-    var scriptFolder = Folder(SCRIPTS_FOLDER_PATH);
-    if(scriptFolder.exists){
-      str = decodeURI(scriptFolder);
-      addScriptFiles(scriptFolder);
-    }
+  folderObjects = {};
+
+  var scriptFolder = getScriptsFolder();
+  if(scriptFolder && scriptFolder.exists){
+    SCRIPTS_FOLDER_PATH = scriptFolder.absoluteURI;
+    addScriptFiles(scriptFolder);
   }
+
   ob.folderPath = SCRIPTS_FOLDER_PATH;
   ob.folderObjects = folderObjects;
   ob = JSON.stringify(ob);
@@ -65,7 +153,7 @@ function addScriptFiles(scriptFolder, parent){
   var currentFolder = parent[scriptFolder.name];
   // only get subfolders and js(x) files
   var tempFolderFiles = scriptFolder.getFiles(function(f){
-    return f instanceof Folder || (f instanceof File && f.name.match(/(\.js$|\.jsx$)/));
+    return f instanceof Folder || (f instanceof File && f.name.match(/(\.js$|\.jsx$)/i));
   });
   _.each(tempFolderFiles, function(tempItem){
     if(tempItem instanceof File == true){
